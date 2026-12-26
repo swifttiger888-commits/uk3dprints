@@ -8,17 +8,7 @@ import { getOrganizationSchema, getProductSchema, getBreadcrumbSchema, getFaqSch
 
 const SITE_URL = process.env.VITE_SITE_URL || 'https://uk3dprints.com';
 const SITE_NAME = 'UK3D Prints';
-const CF_IMAGES_HASH = process.env.VITE_CF_IMAGES_HASH || '0mC63s07iTD25-GQ6n3_8A';
-const NAMED_VARIANT = 'public';
-
-// Map product IDs to Cloudflare Image UUIDs (mirrored from config.js)
-const IMAGE_IDS = {
-  'steering-wheel': '977f910f-b98d-4ce9-502e-e9327c1a6900',
-  'webcam-cover': '81c89a84-6a82-4540-47e6-f5012ad67a00',
-  'cable-clips': '9befd410-4e0a-4136-7390-fa136bf2db00',
-  'nameplate': '469d46d7-d40e-4d0a-c4dd-6223e01d3d00',
-  'headphone-hook': 'c84f4675-deeb-4ef2-5fae-111030052100',
-};
+import { productPath } from '../product-images.js';
 
 const { products } = JSON.parse(readFileSync(resolve(__dirname, '../src/data/products.json'), 'utf-8'));
 const faqs = JSON.parse(readFileSync(resolve(__dirname, '../src/data/faqs.json'), 'utf-8'));
@@ -27,14 +17,8 @@ function escapeHtml(str) {
   return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#039;');
 }
 
-function imageUrl(imageId) {
-  return `https://imagedelivery.net/${CF_IMAGES_HASH}/${imageId}/${NAMED_VARIANT}`;
-}
-
 function ogImageForProduct(product) {
-  const imageId = IMAGE_IDS[product.id];
-  if (imageId) return imageUrl(imageId);
-  return `${SITE_URL}/images/og-preview.svg`;
+  return new URL(productPath(product.id, 'og'), SITE_URL).href;
 }
 
 const template = readFileSync(resolve(__dirname, '../dist/index.html'), 'utf-8');
@@ -81,7 +65,7 @@ for (const product of products) {
     <span aria-hidden="true"> &rsaquo; </span>
     <span aria-current="page">${escapeHtml(product.name)}</span>
   </nav>
-  <img src="${escapeHtml(image)}" alt="${escapeHtml(product.name)}" style="max-width:100%;border-radius:12px;margin-bottom:24px" />
+  <img src="${escapeHtml(productPath(slug, 'detail'))}" alt="${escapeHtml(product.name)}" style="max-width:100%;border-radius:12px;margin-bottom:24px" />
   <h1 style="font-size:2rem;font-weight:700;margin-bottom:8px">${escapeHtml(product.name)}</h1>
   <p style="font-size:1.1rem;color:#aaa;margin-bottom:24px">${escapeHtml(product.subtitle || '')}</p>
   <p style="margin-bottom:24px">${escapeHtml(product.description || '')}</p>
