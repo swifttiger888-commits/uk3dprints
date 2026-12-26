@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useRef } from 'react';
 import { motion } from 'framer-motion';
 import { ArrowLeft, ChevronDown, ChevronUp, Mail } from 'lucide-react';
 import { products } from '../data/products.json';
@@ -13,6 +13,7 @@ export default function ProductDetail({ productId, onBack }) {
   const [showForm, setShowForm] = useState(false);
   const [formSubmitted, setFormSubmitted] = useState(false);
   const [formData, setFormData] = useState({ name: '', email: '', message: '' });
+  const pending = useRef(null);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState(null);
   // Payment success is still checked for Stripe redirect returns (existing sessions)
@@ -36,6 +37,10 @@ export default function ProductDetail({ productId, onBack }) {
     setFormData({ name: '', email: '', message: '' });
     setSubmitting(false);
     setSubmitError(null);
+    return () => {
+      pending.current?.abort();
+      pending.current = null;
+    };
   }, [productId]);
 
   if (!product) {
@@ -69,26 +74,43 @@ export default function ProductDetail({ productId, onBack }) {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (pending.current) return;
+    const controller = new AbortController();
+    pending.current = controller;
+    const timeout = setTimeout(() => controller.abort(), 12000);
     setSubmitting(true);
     setSubmitError(null);
     try {
       const res = await fetch('/api/interest', {
         method: 'POST',
+        signal: controller.signal,
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
           product: product.name,
           name: formData.name,
           email: formData.email,
           message: formData.message,
+          website: e.currentTarget.elements.website.value,
         }),
       });
+      if (pending.current !== controller) return;
+      if (!res.ok) {
+        setSubmitError(res.status === 429 ? 'Too many requests. Please try again later.' :
+          res.status === 400 ? 'Please check your name, email and message.' :
+          'We couldn’t confirm your enquiry. Please try again.');
+        return;
+      }
       const data = await res.json();
-      if (!data.ok) throw new Error(data.error || 'Submission failed');
-      setFormSubmitted(true);
-    } catch (err) {
-      setSubmitError(err.message || 'Something went wrong. Please try emailing us directly.');
+      if (data.ok !== true || data.stored !== true) throw new Error();
+      if (pending.current === controller) setFormSubmitted(true);
+    } catch {
+      if (pending.current === controller) setSubmitError('We couldn’t confirm your enquiry. Please try again.');
     } finally {
-      setSubmitting(false);
+      clearTimeout(timeout);
+      if (pending.current === controller) {
+        pending.current = null;
+        setSubmitting(false);
+      }
     }
   };
 
@@ -246,7 +268,7 @@ export default function ProductDetail({ productId, onBack }) {
                     <label htmlFor="name" className="block text-xs font-medium text-brand-textMuted mb-1">Name</label>
                     <input
                       id="name"
-                      name="name"
+                      name="name" maxLength={100} disabled={submitting}
                       type="text"
                       required
                       value={formData.name}
@@ -259,7 +281,7 @@ export default function ProductDetail({ productId, onBack }) {
                     <label htmlFor="email" className="block text-xs font-medium text-brand-textMuted mb-1">Email</label>
                     <input
                       id="email"
-                      name="email"
+                      name="email" maxLength={254} disabled={submitting}
                       type="email"
                       required
                       value={formData.email}
@@ -272,7 +294,7 @@ export default function ProductDetail({ productId, onBack }) {
                     <label htmlFor="message" className="block text-xs font-medium text-brand-textMuted mb-1">Message (optional)</label>
                     <textarea
                       id="message"
-                      name="message"
+                      name="message" maxLength={1500} disabled={submitting}
                       rows={2}
                       value={formData.message}
                       onChange={handleInputChange}
@@ -280,8 +302,9 @@ export default function ProductDetail({ productId, onBack }) {
                       placeholder="Any questions or specific requirements?"
                     />
                   </div>
+                  <input type="text" name="website" hidden tabIndex={-1} autoComplete="off" aria-hidden="true" />
                   {submitError && (
-                    <p className="text-red-400 text-xs text-center">{submitError}</p>
+                    <p role="alert" className="text-red-400 text-xs text-center">{submitError}</p>
                   )}
                   <button
                     type="submit"
@@ -292,6 +315,7 @@ export default function ProductDetail({ productId, onBack }) {
                   </button>
                   <button
                     type="button"
+                    disabled={submitting}
                     onClick={() => { setShowForm(false); setFormData({ name: '', email: '', message: '' }); }}
                     className="w-full text-center text-xs text-brand-textMuted hover:text-brand-text transition-colors"
                   >
@@ -309,7 +333,7 @@ export default function ProductDetail({ productId, onBack }) {
                   <h3 className="text-base font-semibold text-brand-text">Thanks, we'll be in touch</h3>
                   <p className="text-sm text-brand-textMuted">
                     We've recorded your interest in <strong className="text-brand-text">{product.name}</strong>.
-                    We'll email you at <strong className="text-brand-text">{formData.email}</strong> once
+                    We'll email you at <strong className="text-brand-text break-all">{formData.email}</strong> once
                     testing is complete and this product is ready to order.
                   </p>
                   <button
