@@ -1,4 +1,11 @@
-import { media } from '../../../product-images.js';
+import ids from '../../../product-map.json';
+
+const media = new Map();
+for (const [slug,id] of Object.entries(ids)) {
+  for (const suffix of ['card.webp','detail.webp','social.jpg']) {
+    media.set(slug + '-' + suffix, id);
+  }
+}
 
 const fallbackBase = 'https://imagedelivery.net/0mC63s07iTD25-GQ6n3_8A/';
 
